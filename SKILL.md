@@ -1,6 +1,6 @@
 ---
 name: kb-pipeline
-description: 一手商业语料库的取源—判档—解析—OCR—入库—检索全流水线，自包含、不依赖其它 skill。含：四档取件判据（甲 epub/乙 PDF 文本层/丙 扫描件/丁 OCR）、G0–G5 五关卡与每关退回动作、PDF 双引擎（pymupdf 纯文本 / OpenDataLoader 版面表格 + bbox 溯源）、curl_cffi 反爬取源、zlib 14 号池管理、库命名与 `_目录.md` 冻结字段、(作者,书名) 去重铁律与入库台账、三层检索分工（文件名/正文/元数据）、已知死路清单、汇报模板。要下书、判档、拆书、OCR、入库、查重、定位语料、配 Obsidian 或换新电脑重建时读本文件；命令可直接复制，脚本都在 scripts/ 内自带。
+description: 一手商业语料库的取源—判档—解析—OCR—入库—同步—检索全流水线，自包含、不依赖其它 skill。含：四档取件判据（甲 epub/乙 PDF 文本层/丙 扫描件/丁 OCR）、G0–G5 五关卡与每关退回动作、PDF 双引擎（pymupdf 纯文本 / OpenDataLoader 版面表格 + bbox 溯源）、curl_cffi 反爬取源、zlib 14 号池管理、库命名与 `_目录.md` 冻结字段、(作者,书名) 去重铁律与入库台账、三层检索分工（文件名/正文/元数据）、Syncthing 同步边界（`.stignore` 的 `**/` 前缀、接收端 need 口径）与首次播种（tar 直传实测 8.9 MB/s）、已知死路清单、汇报模板。要下书、判档、拆书、OCR、入库、查重、定位语料、配 Obsidian、同步慢或要搬整个库、换新电脑重建时读本文件；命令可直接复制，脚本都在 scripts/ 内自带。
 ---
 
 # kb-pipeline：一手语料库流水线
@@ -195,12 +195,18 @@ date: 2026-07-01
 | 项 | 规则 |
 |---|---|
 | 同步范围 | **只有 `D:\Book` 的文本**（`.md` 与配置） |
-| 必须排除 | `_tmp`、`Temp`、`.work*`（解析中间稿）、`node_modules`、`.git`、`*.pdf`、`*.epub`、`*.azw3`、`*.mobi`、`*.zip`、`*~`、`~$*` |
+| 必须排除 | `_tmp`、`Temp`、`.work*`（解析中间稿）、`node_modules`、`.git`、`*.pdf`、`*.epub`、`*.azw3`、`*.mobi`、`*.zip`、`*~`、`~$*`、`**/.workbuddy`（抓取工具 UUID 缓存）、`**/_build`（浏览器用户数据）、`*.lnk` |
 | 老电脑端文件夹类型 | **receiveonly**（只收不发，防老机器回写污染主库） |
 | 二进制原件 | 走 `/data/books` 独立通道（usb/rsync），**不塞进 Syncthing** |
 | 冲突处理 | 以本机为准；出现 `.sync-conflict-*` 立即人工合并，不许自动取舍 |
 
 排除规则已落在 `D:\Book\.stignore`，改库根或加新目录后 `self-check.ps1` 会核对这几条还在不在。把 PDF 原件塞进同步是一次就把 649 MB 撑到十几 GB、还让 receiveonly 端反复重传的典型事故。
+
+三条硬约束（2026-12-21 实测）：
+
+- **任意层级匹配必须写 `**/`**：`_build` 只命中库根，`**/_build` 才命中 `resolution\_build`；改完 `.stignore` 必须触发重扫（`POST /rest/db/scan?folder=kb`），否则旧索引还没生效之前仍按老规则传。
+- **缺口只在接收端可见**：本机（发送端）的 `needBytes` 恒为 0，真相在老电脑 `http://127.0.0.1:8384/rest/db/status?folder=kb`。
+- **Syncthing 不适合首次搬大库**：碎文件下实测 0.55 MB/s，同一条链路 SSH 单流 8.88 MB/s。首次播种走 tar 直传，分诊、流程、验收、回滚全在 [references/transfer.md](references/transfer.md)。
 
 ## 7. 检索三层：谁管文件名、谁管正文、谁管元数据
 
@@ -280,7 +286,7 @@ TABLE year, grade, chars FROM "money/_一手" WHERE type = "official" SORT year 
 | `pdf2md.py` | PDF→md 双引擎：版面引擎（标题/表格/bbox）优先，缺 Java 自动降级 pymupdf |
 | `fetch.py` | 抓网页/附件：curl_cffi 指纹伪装打头、urllib 兜底、`--status` 分诊 403 |
 
-换新电脑照 [references/portable.md](references/portable.md) 的 30 分钟清单走；解析与 OCR 细节在 [references/convert.md](references/convert.md)，取源细节在 [references/fetch.md](references/fetch.md)。
+换新电脑照 [references/portable.md](references/portable.md) 的 30 分钟清单走；解析与 OCR 细节在 [references/convert.md](references/convert.md)，取源细节在 [references/fetch.md](references/fetch.md)，大库搬运与首次播种在 [references/transfer.md](references/transfer.md)。
 
 ## 11. 增强件：有则更快，无则照跑
 

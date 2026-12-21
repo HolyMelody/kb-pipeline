@@ -109,7 +109,8 @@ if (Test-Path $Root) {
 
 # ---------------- 4. 同步：排除模式 / receiveonly / Obsidian 指向 ----------------
 $stignore = Join-Path $Root '.stignore'
-$needPatterns = @('_tmp', 'Temp', '.work', '*.pdf', '*.epub', '*.azw3', '*.mobi')
+# 任意层级匹配必须带 **/ 前缀：_build 只命中库根，**/_build 才命中子目录
+$needPatterns = @('_tmp', 'Temp', '.work', '*.pdf', '*.epub', '*.azw3', '*.mobi', '**/.workbuddy', '**/_build')
 if (Test-Path $stignore) {
   $content = Get-Content $stignore -Raw
   $absent = @($needPatterns | Where-Object { $content -notmatch ([regex]::Escape($_) + '\*?') })

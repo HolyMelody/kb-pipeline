@@ -17,21 +17,22 @@ ssh xyh@192.168.2.251 'echo "主机 $(hostname) 负载 $(cut -d" " -f1-3 /proc/l
 | 项 | 值 |
 |---|---|
 | 主机名 | `debian-laptop` |
-| 硬件 | 华硕老本 · i5-7200U（2 核 4 线程）· 无有线网口 · 电池即 UPS |
-| 系统 | Debian 13 trixie · 内核 6.12.117+deb13-amd64 · GNOME 48.7（实测不卡，**不要换 XFCE**） |
+| 硬件 | 华硕老本 · i5-7200U（2 核 4 线程）· 有线口 `enp2s0`（千兆，**当前 DOWN，插线即可用**）· 电池即 UPS |
+| 系统 | Debian 13 trixie · 内核运行 6.12.117（**6.12.122 已装、等重启才生效**）· GNOME 48.7（实测不卡，**不要换 XFCE**） |
 | 内存 | 3.7G 可用；无浏览器时约 2.6G；用户开 `firefox-esr` 时降到 2.2G（Firefox 约占 460MB） |
 | 系统盘 | `/dev/sdb` 120G SSD：sdb1 `/boot/efi` 976M、sdb2 `/` 107G、sdb3 swap 3.9G |
 | 数据盘 | `/dev/sda` 1T 机械盘（HGST HTS541010B7）：sda1 ext4 → `/data` 916G，UUID `18ed391e-8259-4c95-a2f9-5f8723f99e41` |
 | fstab | `/data` 用 **UUID + `defaults,nofail,noatime`**（`nofail` 是防开机卡死的保险，**别删**） |
 | 磁盘健康 | sda PASSED / 1080 小时 / 重映射 0；sdb PASSED / 314 小时 / 磨损 100 |
-| 网络 | `wlp3s0` Realtek RTL8723BE，MAC `98:22:ef:3c:8b:3e`，WiFi 省电已关 |
+| 网络 | `wlp3s0` Realtek **RTL8723BE（只支持 2.4 GHz、1×1）**，MAC `98:22:ef:3c:8b:3e`，WiFi 省电已关；信道 4（2427 MHz，40 MHz）。`iw` 报的 **rx bitrate 1.0 MBit/s 是驱动上报失真**，同机 curl 实测 6.26 MB/s，别拿这个数字当瓶颈 |
 | IP | `192.168.2.251/24`，`ipv4.method=manual`（**静态写死，不是 DHCP 保留**），网关 `192.168.2.1` |
-| DNS | 当前 `192.168.2.1, 223.5.5.5`；AdGuard 尚未部署 |
+| DNS | `AdGuardHome` 已部署：53/tcp+udp + 面板 3000；上游 `223.5.5.5` + `119.29.29.29`（load_balance）、缓存 4 MB，平均处理耗时 0.043 秒 |
 | SSH | openssh-server 已装，`ssh xyh@192.168.2.251` **密钥免密已验证生效** |
 | sudo | `xyh` 在 sudo 组，**需要密码**（无 NOPASSWD）。密码不得写入任何文件、日志、文档 |
 | 时区 | `Asia/Shanghai`，NTP 已同步 |
 | CPU 调频 | `intel_pstate` / `powersave`；无 power-profiles-daemon，无 platform_profile |
-| 对外端口 | **只有 22**（另有 mDNS 5353/UDP，正常） |
+| 对外端口 | 22(SSH) · 53(DNS) · 3000(AdGuard 面板) · 8099(体检页 adg-guide) · 22000+21027+5353(Syncthing/mDNS) · 8384(Syncthing 面板，仅 127.0.0.1) · 41641/udp(Tailscale) |
+| 防火墙 | `nftables` 已上线（`table inet filter`，input/forward 均 drop）。**另一路 AI 的 `~/deploy/94-firewall.sh` 会 `flush ruleset` 全量覆盖**，改动前先备份到 `/data/backup/manual-<时间戳>-nftables.conf.bak` |
 | swap | `vm.swappiness=10`；journal 限容 200M |
 
 ## 3. 硬禁忌（违反会黑屏 / 失联 / 丢数据）
@@ -132,7 +133,25 @@ ssh xyh@192.168.2.251 'tail -5 ~/kb/run.log; free -h|sed -n 2p'
 
 ## 10. 待办与现状
 
-- **尚未部署**：AdGuard Home、Tailscale、Samba、Syncthing、Cockpit。离线包与脚本在 `~/deploy/`（含 AdGuard v1.0.2 tarball，SHA256 `65272303eebdbf85f12a752e3c6e779c2761aa77f98ee03f9ff20134314fec2c`）。
-- **未验证**：重启后 fstab UUID 挂载、WiFi 自动重连、自启屏蔽是否全部扛住——需要一次重启验收。
+- **已上线**：AdGuard Home（53/3000）、Tailscale（1.106.6）、Syncthing（22000/21027，文件夹 `kb` = `/data/kb`，receiveonly）、nftables 防火墙、unattended-upgrades（只放安全源）、`adg-guide.py`（8099 体检页）。
+- **待重启**：内核 6.12.122 已装未生效；运行仍是 6.12.117。
+- **待审批/待接线**：Tailscale subnet router 已宣告 `192.168.2.0/24` 并在控制台批准（`PrimaryRoutes` 已出现）；有线口 `enp2s0` 仍 DOWN。
 - **纪律**：`~/bin` 之外不新增全局安装；所有新服务必须写回本文件第 2 节与第 9 节。
 - 同步端：Syncthing 文件夹类型必须是 **receiveonly**，只收 `D:\Book` 的文本，不接二进制。
+
+## 11. 远程接入与体检页（2026-12-21 上线）
+
+| 项 | 值 |
+|---|---|
+| Tailscale 节点 | `debian-laptop` · `100.82.170.93` · 账号 `xyh0817code@gmail.com`；笔记本节点 `windows-xyh` · `100.81.132.95` |
+| 子网路由 | 已 `--advertise-routes=192.168.2.0/24` 并在控制台批准；`PrimaryRoutes = ['192.168.2.0/24']` |
+| 转发前置 | `net.ipv4.ip_forward=1`、`net.ipv6.conf.all.forwarding=1`（写在 `/etc/sysctl.d/99-tailscale.conf`）；nft `forward` 链放行 `tailscale0 ↔ {wlp3s0, enp2s0}` 双向 |
+| 体检页 | `http://192.168.2.251:8099`（外网 `http://100.82.170.93:8099`），顶栏「体检」标签读 `/api/bootcheck`，数据源 `/data/backup/bootcheck-*.txt` |
+| 开机自证 | `asus-bootcheck.service`（enabled），每次开机生成一份 19 项报告 |
+
+三条血泪：
+
+1. **重启只能由人执行。** 执行通道里的 Agent 被系统禁止发 `reboot`/`shutdown`，写脚本、改配置都可以，重启这一步必须交回用户（按电源键或在终端敲 `sudo reboot`）。
+2. **防火墙漏 IPv6 会把 DNS 拖死。** 曾只放行 Tailscale 的 `fd7a:115c:a1e0::/48`，家里 `240e:` 前缀的设备查 53 端口要等 12 秒超时；放开源限制后降到 4–15 ms。家里 IPv6 前缀是动态的，**53 不要按源地址白名单**（机器在路由器 NAT 后，对外不可达）。
+3. **同一条 2.4 GHz 空口会被大文件挤爆。** 传 2 GB 级同步时，同空口设备的 DNS 偶发 1251 ms、TCP 握手 1531 ms。要么错峰，要么给服务器插网线，要么按 [transfer.md](transfer.md) §6 限速。
+
